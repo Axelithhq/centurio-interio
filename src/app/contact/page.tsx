@@ -1,24 +1,20 @@
-"use client";
-
-import React from "react";
-import PageHeader from "@/components/PageHeader";
+import type { Metadata } from "next";
 import PrivateEngagementSection from "@/components/PrivateEngagementSection";
-import FaqSection from "@/components/FaqSection";
+
+export const metadata: Metadata = {
+  title: "Contact | Centurio Designs",
+  description: "Contact Centurio Designs in Jaipur to discuss a residential or commercial interior design project.",
+};
 
 export default function ContactPage() {
   return (
-    <>
-      {/* ===== 1. PAGE HEADER ===== */}
-      <PageHeader
-        title="Private Engagement & Concierge"
-        subtitle="Commission Your Sanctuary with Jaipur's Principal Architectural Interior Studio"
-      />
-
-      {/* ===== 2. PRIVATE CONSULTATION SUITE & CONFIGURATOR ===== */}
+    <div className="studio-contact">
+      <div className="studio-contact-intro">
+        <p className="studio-label">Centurio Designs · Jaipur</p>
+        <h1>Let’s talk interiors.</h1>
+        <p>Tell us where you are in the process and what you’d like to create.</p>
+      </div>
       <PrivateEngagementSection />
-
-      {/* ===== 3. QUESTIONS & GUIDANCE ===== */}
-      <FaqSection />
-    </>
+    </div>
   );
 }

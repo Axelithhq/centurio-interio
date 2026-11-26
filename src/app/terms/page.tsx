@@ -28,7 +28,7 @@ export default function TermsPage() {
             <section className="space-y-4">
               <h2 className="font-serif-luxury text-2xl text-[#181512]">1. Scope of Turnkey Architecture Services</h2>
               <p className="text-gray-700 text-sm leading-relaxed font-light">
-                CENTURIO INTERIOR STUDIO provides full-service minimal luxury architectural design, civil execution, 3D WebGL spatial modeling, imported material procurement, custom joinery, and site management. All execution follows locked itemized Bill of Quantities (BOQ).
+                CENTURIO DESIGNS provides full-service minimal luxury architectural design, civil execution, 3D WebGL spatial modeling, imported material procurement, custom joinery, and site management. All execution follows locked itemized Bill of Quantities (BOQ).
               </p>
             </section>
 

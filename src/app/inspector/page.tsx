@@ -1,24 +1,30 @@
 "use client";
 
-import React from "react";
-import PageHeader from "@/components/PageHeader";
-import Room360Inspector from "@/components/Room360Inspector";
-import PrivateEngagementSection from "@/components/PrivateEngagementSection";
+import { useState } from "react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+
+const Room360Inspector = dynamic(() => import("@/components/Room360Inspector"), {
+  ssr: false,
+  loading: () => <p className="studio-tour-status" role="status">Opening the 3D viewer…</p>,
+});
 
 export default function InspectorPage() {
+  const [started, setStarted] = useState(false);
+
   return (
-    <>
-      {/* ===== 1. PAGE HEADER ===== */}
-      <PageHeader
-        title="360° Architectural Inspector"
-        subtitle="Real-Time WebGL 3D Apartment Model Exploration with Interactive Camera Controls & Autopilot Tour"
-      />
-
-      {/* ===== 2. 360° INSPECTOR WEBGL CANVAS SECTION ===== */}
-      <Room360Inspector />
-
-      {/* ===== 3. PRIVATE CONSULTATION ===== */}
-      <PrivateEngagementSection />
-    </>
+    <div className="studio-home">
+      <section className="studio-tour">
+        <p className="studio-label">Centurio Designs</p>
+        <h1>360° studio</h1>
+        <p>Explore a furnished apartment. Drag to look around and select a room to change views.</p>
+        <div className="studio-actions">
+          {!started && <button className="studio-button" type="button" onClick={() => setStarted(true)}>Open 3D tour ↗</button>}
+          <Link href="/gallery" className="studio-text-link">View the gallery ↗</Link>
+          <Link href="/contact" className="studio-text-link">Discuss your project ↗</Link>
+        </div>
+      </section>
+      {started && <Room360Inspector />}
+    </div>
   );
 }

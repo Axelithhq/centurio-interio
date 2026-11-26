@@ -57,6 +57,7 @@ export default function Room360Inspector() {
   const [hoveredHotspot, setHoveredHotspot] = useState<string | null>(null);
   const [activePreset, setActivePreset] = useState("full");
   const [isModelReady, setIsModelReady] = useState(false);
+  const [modelError, setModelError] = useState("");
   const [autoRotate, setAutoRotate] = useState(false);
   const [isTourActive, setIsTourActive] = useState(false);
   const [tourStep, setTourStep] = useState(0); // 0: overview, 1..4: hotspots
@@ -95,7 +96,13 @@ export default function Room360Inspector() {
     const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.1, 100);
     camera.position.set(0, 3.2, 8.0);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    } catch {
+      setModelError("The 3D tour requires WebGL. You can still explore the gallery.");
+      return;
+    }
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
@@ -194,7 +201,7 @@ export default function Room360Inspector() {
       undefined,
       (error) => {
         console.error("GLB Load Error:", error);
-        setIsModelReady(true);
+        setModelError("The apartment model could not load. Try reloading the page or visit the gallery.");
       }
     );
 
@@ -432,9 +439,10 @@ export default function Room360Inspector() {
 
               {!isModelReady && (
                 <div className="absolute inset-0 flex items-center justify-center bg-[#141210] z-30">
-                  <div className="text-center space-y-3">
-                    <div className="w-10 h-10 border-2 border-gold/30 border-t-gold rounded-full animate-spin mx-auto" />
-                    <p className="text-gold text-xs font-mono tracking-widest uppercase">Loading 3D Apartment Model...</p>
+                  <div className="text-center space-y-3 px-5" role="status">
+                    {!modelError && <div className="w-10 h-10 border-2 border-gold/30 border-t-gold rounded-full animate-spin mx-auto" />}
+                    <p className="text-gold text-xs font-mono tracking-widest uppercase">{modelError || "Loading 3D apartment model…"}</p>
+                    {modelError && <a className="text-white underline" href="/gallery">View gallery</a>}
                   </div>
                 </div>
               )}

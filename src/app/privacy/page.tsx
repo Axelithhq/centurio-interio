@@ -28,14 +28,14 @@ export default function PrivacyPage() {
             <section className="space-y-4">
               <h2 className="font-serif-luxury text-2xl text-[#181512]">1. Private Commission Confidentiality</h2>
               <p className="text-gray-700 text-sm leading-relaxed font-light">
-                CENTURIO INTERIOR STUDIO operates under strict non-disclosure and privacy protocols for high-net-worth residential and commercial clients. All blueprints, site dimensions, financial budgets, and floorplan WebGL models remain 100% confidential and are never shared with un-vetted third parties.
+                CENTURIO DESIGNS operates under strict non-disclosure and privacy protocols for high-net-worth residential and commercial clients. All blueprints, site dimensions, financial budgets, and floorplan WebGL models remain 100% confidential and are never shared with un-vetted third parties.
               </p>
             </section>
 
             <section className="space-y-4">
               <h2 className="font-serif-luxury text-2xl text-[#181512]">2. Collection of Personal & Site Information</h2>
               <p className="text-gray-700 text-sm leading-relaxed font-light">
-                We collect information directly provided by clients through our private consultation requests, 3D configurator sessions, and site audits. This includes client contact details, site location addresses, architectural preferences, and budget allocations necessary for executing turnkey contracts.
+                We collect information directly provided by clients through enquiries you send via email or WhatsApp and through site audits. This includes client contact details, site location addresses, architectural preferences, and any budget information you choose to share necessary for executing turnkey contracts.
               </p>
             </section>
 

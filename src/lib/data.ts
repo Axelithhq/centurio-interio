@@ -1,17 +1,19 @@
 export const businessInfo = {
-  name: "CENTURIO INTERIOR STUDIO",
+  name: "CENTURIO DESIGNS",
+  tradeName: "CENTURIO DESIGNS",
+  gstin: "08BYAPA2614K1ZS",
   tagline: "High-End Architectural Interiors & Bespoke Spaces",
   description:
-    "Award-winning luxury interior design & architecture studio crafting ultra-modern residential residences and prestigious commercial environments.",
+    "Interior design studio in Jaipur creating bespoke residential and commercial interiors.",
   phone: "+91 99294 84849",
   phoneDisplay: "+91 99294 84849",
   email: "concierge@centuriodesigns.in",
   address: {
-    line1: "A-3 Victoria Empire, Fateh Tiba",
-    line2: "Deepak Marg, Adarsh Nagar",
+    line1: "Victorian Empire",
+    line2: "Deepak Marg, Adarsh Nagar, Jawahar Nagar",
     city: "Jaipur",
     state: "Rajasthan",
-    full: "A-3 Victoria Empire, Fateh Tiba, Deepak Marg, Adarsh Nagar, Jaipur, Rajasthan – 302004",
+    full: "Victorian Empire, Deepak Marg, Adarsh Nagar, Jawahar Nagar, Jaipur, Rajasthan 302004",
   },
   mapSrc:
     "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d14233.3!2d75.8236552!3d26.9077589!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x396db7cb82786bb1%3A0x51b20f83eb384dc9!2sCENTURIO+DESIGNS!5e0!3m2!1sen!2sin!4v1",
