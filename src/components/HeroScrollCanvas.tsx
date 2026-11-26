@@ -1,214 +1,169 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import NextImage from "next/image";
-import Loader from "@/components/Loader";
 
 const TOTAL_FRAMES = 180;
-const FRAME_PATH = "/Hero-Sequence/ezgif-frame-";
-const BATCH_SIZE = 30;
-const SCROLL_HEIGHT = 500;
+const POSTER = "/Hero-Sequence/ezgif-frame-001.webp";
+
+function frameUrl(index: number) {
+  return "/Hero-Sequence/ezgif-frame-" + String(index + 1).padStart(3, "0") + ".webp";
+}
 
 export default function HeroScrollCanvas() {
   const spacerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const framesRef = useRef<Map<number, HTMLImageElement>>(new Map());
-  const currentFrameRef = useRef(-1);
-  const rafRef = useRef<number>(0);
-
-  const [loaded, setLoaded] = useState(false);
-  const [loadProgress, setLoadProgress] = useState(0);
   const [scrollProgress, setScrollProgress] = useState(0);
-  const [isHolding, setIsHolding] = useState(false);
-
-  const padFrame = (n: number) => String(n).padStart(3, "0");
-
-  /* ─── Instant 1-Second Priority Loading Engine ─── */
-  const loadImage = useCallback(
-    (index: number, updateProgress = false, priorityTotal = 1): Promise<void> =>
-      new Promise((resolve) => {
-        if (framesRef.current.has(index)) { resolve(); return; }
-        const img = new Image();
-        img.onload = async () => {
-          if ("decode" in img) {
-            try { await img.decode(); } catch (_) { /* ignore */ }
-          }
-          framesRef.current.set(index, img);
-          if (updateProgress) {
-            setLoadProgress((prev) => Math.min(100, prev + Math.ceil(100 / priorityTotal)));
-          }
-          resolve();
-        };
-        img.onerror = () => resolve();
-        img.src = `${FRAME_PATH}${padFrame(index + 1)}.webp`;
-      }),
-    []
-  );
+  const isHolding = scrollProgress >= 0.98;
 
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      // Priority Phase: Load initial 15 frames for instant screen open (< 0.8s)
-      const priorityFrames = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
-      await Promise.all(
-        priorityFrames.map((idx) => loadImage(idx, true, priorityFrames.length))
-      );
-
-      if (cancelled) return;
-      setLoadProgress(100);
-      setLoaded(true);
-
-      // Background Phase: Fetch remaining frames in quiet idle batches without blocking UI
-      const remaining = Array.from({ length: TOTAL_FRAMES }, (_, i) => i).filter(
-        (i) => !priorityFrames.includes(i)
-      );
-
-      for (let i = 0; i < remaining.length; i += 15) {
-        if (cancelled) break;
-        const batch = remaining.slice(i, i + 15);
-        await Promise.all(batch.map((idx) => loadImage(idx, false)));
-        await new Promise((res) => setTimeout(res, 40)); // Non-blocking throttle
-      }
-    })();
-
-    return () => { cancelled = true; };
-  }, [loadImage]);
-
-  /* ─── Canvas Drawing ─── */
-  const drawToCanvas = useCallback((img: HTMLImageElement) => {
+    const spacer = spacerRef.current;
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const dpr = window.devicePixelRatio || 1;
-    const dw = canvas.clientWidth;
-    const dh = canvas.clientHeight;
-    if (canvas.width !== Math.floor(dw * dpr) || canvas.height !== Math.floor(dh * dpr)) {
-      canvas.width = Math.floor(dw * dpr);
-      canvas.height = Math.floor(dh * dpr);
+    const context = canvas?.getContext("2d");
+    if (!spacer || !canvas || !context) return;
+
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let cleanupAnimation: (() => void) | undefined;
+
+    function startAnimation(section: HTMLDivElement, surface: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
+      const frames = new Map<number, HTMLImageElement>();
+      const pending = new Map<number, HTMLImageElement>();
+      const failed = new Set<number>();
+      let frameRequest = 0;
+      let progress = 0;
+      let painted = -1;
+      let previousProgress = -1;
+      let target = 0;
+      let disposed = false;
+
+      function schedule() {
+        if (!disposed && !frameRequest) frameRequest = requestAnimationFrame(update);
+      }
+
+      function load(index: number) {
+        if (frames.has(index) || pending.has(index) || failed.has(index)) return;
+        const image = new Image();
+        pending.set(index, image);
+        image.onload = () => {
+          pending.delete(index);
+          frames.set(index, image);
+          schedule();
+        };
+        image.onerror = () => {
+          pending.delete(index);
+          failed.add(index);
+          schedule();
+        };
+        image.src = frameUrl(index);
+      }
+
+      function paint(index: number, image: HTMLImageElement) {
+        const width = surface.clientWidth;
+        const height = surface.clientHeight;
+        if (!width || !height) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const pixelWidth = Math.round(width * dpr);
+        const pixelHeight = Math.round(height * dpr);
+        if (surface.width !== pixelWidth || surface.height !== pixelHeight) {
+          surface.width = pixelWidth;
+          surface.height = pixelHeight;
+          painted = -1;
+        }
+        if (painted === index) return;
+        const scale = Math.max(pixelWidth / image.naturalWidth, pixelHeight / image.naturalHeight);
+        const drawWidth = image.naturalWidth * scale;
+        const drawHeight = image.naturalHeight * scale;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(image, (pixelWidth - drawWidth) / 2, (pixelHeight - drawHeight) / 2, drawWidth, drawHeight);
+        painted = index;
+      }
+
+      function update() {
+        frameRequest = 0;
+        progress = Math.abs(target - progress) < 0.001 ? target : progress + (target - progress) * 0.2;
+        const index = Math.round(progress * (TOTAL_FRAMES - 1));
+        const targetIndex = Math.round(target * (TOTAL_FRAMES - 1));
+        const direction = target < progress ? -1 : 1;
+        const candidates = [index, targetIndex];
+        for (let distance = 1; distance <= 10; distance++) {
+          candidates.push(index + distance * direction, index - distance * direction);
+        }
+        for (const candidate of candidates) {
+          if (pending.size >= 5) break;
+          if (candidate >= 0 && candidate < TOTAL_FRAMES) load(candidate);
+        }
+        let nearest = -1;
+        let nearestDistance = Number.POSITIVE_INFINITY;
+        for (const frame of frames.keys()) {
+          const distance = Math.abs(frame - index);
+          if (distance < nearestDistance) {
+            nearest = frame;
+            nearestDistance = distance;
+          }
+          if (frame !== painted && distance > 18 && Math.abs(frame - targetIndex) > 4) frames.delete(frame);
+        }
+        const image = frames.get(nearest);
+        if (image) paint(nearest, image);
+        if (progress !== previousProgress) {
+          previousProgress = progress;
+          setScrollProgress(progress);
+        }
+        if (progress !== target) schedule();
+      }
+
+      function measure() {
+        const bounds = section.getBoundingClientRect();
+        const distance = bounds.height - surface.clientHeight;
+        target = distance > 0 ? Math.max(0, Math.min(1, -bounds.top / distance)) : 0;
+        schedule();
+      }
+
+      window.addEventListener("scroll", measure, { passive: true });
+      const resize = new ResizeObserver(measure);
+      resize.observe(surface);
+      measure();
+
+      return () => {
+        disposed = true;
+        window.removeEventListener("scroll", measure);
+        resize.disconnect();
+        cancelAnimationFrame(frameRequest);
+        for (const image of pending.values()) {
+          image.onload = null;
+          image.onerror = null;
+          image.removeAttribute("src");
+        }
+      };
     }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-    const imgAspect = img.naturalWidth / img.naturalHeight;
-    const canAspect = dw / dh;
-    let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
-    if (imgAspect > canAspect) { sw = sh * canAspect; sx = (img.naturalWidth - sw) / 2; }
-    else { sh = sw / canAspect; sy = (img.naturalHeight - sh) / 2; }
-    ctx.clearRect(0, 0, dw, dh);
-    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
-  }, []);
 
-  const drawFrame = useCallback((frameNum: number) => {
-    const img = framesRef.current.get(frameNum);
-    if (img) { drawToCanvas(img); return; }
-    for (let back = frameNum - 1; back >= 0; back--) {
-      const fb = framesRef.current.get(back);
-      if (fb) { drawToCanvas(fb); return; }
+    function syncPreference() {
+      cleanupAnimation?.();
+      cleanupAnimation = undefined;
+      if (!preference.matches && spacer && canvas && context) cleanupAnimation = startAnimation(spacer, canvas, context);
     }
-  }, [drawToCanvas]);
 
-  const targetProgressRef = useRef(0);
-  const currentProgressRef = useRef(0);
-  const renderedProgressRef = useRef(-1);
-
-  /* ─── RAF Lerp Animation Loop (Butter-Smooth 60fps) ─── */
-  useEffect(() => {
-    let animId: number;
-
-    const loop = () => {
-      // Smooth linear interpolation (lerp) towards target scroll position
-      const diff = targetProgressRef.current - currentProgressRef.current;
-      if (Math.abs(diff) > 0.0001) {
-        currentProgressRef.current += diff * 0.16;
-      } else {
-        currentProgressRef.current = targetProgressRef.current;
-      }
-
-      const p = currentProgressRef.current;
-      const frameNum = Math.min(TOTAL_FRAMES - 1, Math.max(0, Math.round(p * (TOTAL_FRAMES - 1))));
-
-      if (frameNum !== currentFrameRef.current) {
-        currentFrameRef.current = frameNum;
-        drawFrame(frameNum);
-      }
-
-      // Update React state only when progress changes meaningfully to prevent re-render bottlenecks
-      if (Math.abs(p - renderedProgressRef.current) > 0.0015) {
-        renderedProgressRef.current = p;
-        setScrollProgress(p);
-        setIsHolding(p >= 0.98);
-      }
-
-      animId = requestAnimationFrame(loop);
-    };
-
-    animId = requestAnimationFrame(loop);
-
-    return () => cancelAnimationFrame(animId);
-  }, [drawFrame]);
-
-  /* ─── Scroll Event Listener ─── */
-  useEffect(() => {
-    const getProgress = () => {
-      const el = spacerRef.current;
-      if (!el) return 0;
-      const elTop = el.offsetTop;
-      const elHeight = el.offsetHeight;
-      const winH = window.innerHeight;
-      const totalScroll = elHeight - winH;
-      if (totalScroll <= 0) return 0;
-      const scrolled = window.scrollY - elTop;
-      return Math.max(0, Math.min(1, scrolled / totalScroll));
-    };
-
-    const onScroll = () => {
-      targetProgressRef.current = getProgress();
-    };
-
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll, { passive: true });
-    onScroll();
-
+    syncPreference();
+    preference.addEventListener("change", syncPreference);
     return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      cleanupAnimation?.();
+      preference.removeEventListener("change", syncPreference);
     };
   }, []);
 
-  useEffect(() => {
-    if (!loaded) return;
-    const el = spacerRef.current;
-    if (!el) return;
-    const elTop = el.offsetTop;
-    const elHeight = el.offsetHeight;
-    const winH = window.innerHeight;
-    const totalScroll = elHeight - winH;
-    const scrolled = window.scrollY - elTop;
-    const progress = Math.max(0, Math.min(1, scrolled / totalScroll));
-    targetProgressRef.current = progress;
-    currentProgressRef.current = progress;
-    const frameNum = Math.round(progress * (TOTAL_FRAMES - 1));
-    currentFrameRef.current = frameNum;
-    drawFrame(frameNum);
-  }, [loaded, drawFrame]);
 
   /* ─── Compute overlay values ─── */
   const p = scrollProgress;
 
   /* Phase 1: Main Title ("Designing Spaces That Inspire") */
-  const textOpacity = p < 0.02 ? 0 : p < 0.07 ? (p - 0.02) / 0.05 : p < 0.32 ? 1 : p < 0.40 ? 1 - (p - 0.32) / 0.08 : 0;
-  const textY = p < 0.08 ? 100 - (p / 0.08) * 100 : p < 0.32 ? 0 : -40 * Math.min(1, (p - 0.32) / 0.08);
+  const textOpacity = p < 0.32 ? 1 : p < 0.40 ? 1 - (p - 0.32) / 0.08 : 0;
+  const textY = p < 0.32 ? 0 : -40 * Math.min(1, (p - 0.32) / 0.08);
   const textRotateX = p < 0.08 ? 15 - (p / 0.08) * 15 : p < 0.32 ? 0 : -8 * Math.min(1, (p - 0.32) / 0.08);
   const textScale = p < 0.08 ? 0.85 + (p / 0.08) * 0.15 : p < 0.32 ? 1 : 1 + Math.min(0.06, (p - 0.32) / 0.08 * 0.06);
 
   const subOpacity = p < 0.07 ? 0 : p < 0.15 ? (p - 0.07) / 0.08 : p < 0.32 ? 1 : p < 0.40 ? 1 - (p - 0.32) / 0.08 : 0;
   const subY = p < 0.07 ? 60 : p < 0.15 ? 60 - ((p - 0.07) / 0.08) * 60 : 0;
 
-  const btnOpacity = p < 0.15 ? 0 : p < 0.23 ? (p - 0.15) / 0.08 : p < 0.32 ? 1 : p < 0.40 ? 1 - (p - 0.32) / 0.08 : 0;
-  const btnY = p < 0.15 ? 40 : p < 0.23 ? 40 - ((p - 0.15) / 0.08) * 40 : 0;
 
   const scrollHintOpacity = p < 0.015 ? 1 : p < 0.07 ? 1 - (p - 0.015) / 0.055 : 0;
   const lineWidth = p < 0.07 ? 0 : p < 0.17 ? ((p - 0.07) / 0.1) * 120 : 120;
@@ -249,33 +204,21 @@ export default function HeroScrollCanvas() {
   const cornerOpacity = p < 0.08 ? 0 : p < 0.14 ? (p - 0.08) / 0.06 : p < 0.32 ? 0.7 : p < 0.40 ? 0.7 * (1 - (p - 0.32) / 0.08) : 0;
   const cornerEndOpacity = p < 0.72 ? 0 : p < 0.80 ? (p - 0.72) / 0.08 : 0.7;
 
-  const canvasOpacity = 1;
 
   /* ─── Shared 3D text style ─── */
   const perspective = "perspective(1200px)";
 
   return (
-    <>
-      <div
-        className="fixed inset-0 bg-charcoal overflow-hidden"
-        style={{
-          willChange: "transform",
-          zIndex: isHolding ? 0 : 40,
-          transition: "z-index 0s",
-        }}
-      >
-
-          {/* Ultra-Luxury Animated Preloader */}
-          <Loader
-            progress={loadProgress}
-            isDone={loaded}
-            subtitle="PRELOADING 1080p CANVAS EXPERIENCE"
-          />
-
-          {/* Frame Sequence Canvas */}
-          <canvas ref={canvasRef} className="absolute inset-0 w-full h-full"
-            style={{ imageRendering: "auto", opacity: canvasOpacity, transition: "opacity 0.4s ease", willChange: "transform", transform: "translateZ(0)" }} />
-
+    <div ref={spacerRef} className="cinematic-sequence">
+      <div className="cinematic-stage bg-charcoal">
+          <NextImage src={POSTER} fill priority sizes="100vw" className="object-cover" alt="" />
+          <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 w-full h-full cinematic-motion" />
+          <div className="cinematic-static">
+            <p>Centurio Designs · Jaipur</p>
+            <h1>Designing Spaces That Inspire</h1>
+            <Link href="/contact" className="studio-button">Start your project</Link>
+          </div>
+          <div className="cinematic-motion">
           {/* Heavy Vignette */}
           <div className="absolute inset-0 pointer-events-none z-10" style={{
             background: "radial-gradient(ellipse at center, transparent 30%, rgba(0,0,0,0.4) 65%, rgba(0,0,0,0.85) 100%)"
@@ -426,7 +369,7 @@ export default function HeroScrollCanvas() {
           {/* PHASE 3: END REVEAL — SCROLL-STAGGERED REVEALS & ULTRA-PROMINENT CTAS */}
           {/* ═══════════════════════════════════════════════════════════════ */}
           <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none" style={{ zIndex: 45 }}>
-            <div className="text-center px-4 max-w-5xl">
+            <div className="cinematic-final text-center px-4 max-w-5xl">
 
               {/* 1. Overline Badge */}
               <div
@@ -448,8 +391,8 @@ export default function HeroScrollCanvas() {
                   transform: `translateY(${stencilY}px) scale(${stencilScale})`,
                 }}
               >
-                <h1
-                  className="font-playfair font-black text-[3.8rem] sm:text-7xl md:text-8xl lg:text-[10rem] xl:text-[12.5rem] tracking-tight uppercase leading-none select-none transition-all duration-500"
+                <p
+                  className="font-playfair font-black text-[clamp(2.65rem,11vw,3.8rem)] sm:text-7xl md:text-8xl lg:text-[10rem] xl:text-[12.5rem] tracking-tight uppercase leading-none select-none transition-all duration-500"
                   style={{
                     backgroundImage: "url('/Hero-Sequence/ezgif-frame-180.webp')",
                     backgroundSize: "115% 115%",
@@ -462,7 +405,7 @@ export default function HeroScrollCanvas() {
                   }}
                 >
                   CENTURIO
-                </h1>
+                </p>
                 {/* Subtle metallic gold shimmer bar */}
                 <div className="absolute -inset-2 pointer-events-none rounded-2xl border border-gold/20 opacity-40 blur-[1px]" />
               </div>
@@ -479,7 +422,7 @@ export default function HeroScrollCanvas() {
 
               {/* 4. Glass Description Panel with Feature Chips */}
               <div
-                className="inline-block backdrop-blur-xl bg-black/60 rounded-2xl px-8 py-5 border border-gold/30 mb-8 shadow-2xl transition-all duration-300 max-w-2xl mx-auto"
+                className="inline-block backdrop-blur-xl bg-black/60 rounded-2xl px-4 sm:px-8 py-3 sm:py-5 border border-gold/30 mb-3 sm:mb-8 shadow-2xl transition-all duration-300 max-w-2xl mx-auto"
                 style={{ opacity: descOpacity, transform: `translateY(${descY}px)` }}
               >
                 <p className="text-gray-200 text-xs sm:text-sm md:text-base font-poppins font-light tracking-wide leading-relaxed mb-4">
@@ -487,27 +430,28 @@ export default function HeroScrollCanvas() {
                 </p>
 
                 {/* Feature Highlight Badges */}
-                <div className="flex flex-wrap items-center justify-center gap-2 pt-1 border-t border-white/10">
+                <div className="hidden sm:flex flex-wrap items-center justify-center gap-2 pt-1 border-t border-white/10">
                   <span className="text-[10px] font-mono text-gold bg-gold/10 border border-gold/25 px-3 py-1 rounded-full">
-                    🏛️ Minimal Penthouses
+                    Minimal Penthouses
                   </span>
                   <span className="text-[10px] font-mono text-gold bg-gold/10 border border-gold/25 px-3 py-1 rounded-full">
-                    🕹️ WebGL 3D Twin
+                    WebGL 3D Twin
                   </span>
                   <span className="text-[10px] font-mono text-gold bg-gold/10 border border-gold/25 px-3 py-1 rounded-full">
-                    💎 Italian Marble
+                    Italian Marble
                   </span>
                   <span className="text-[10px] font-mono text-gold bg-gold/10 border border-gold/25 px-3 py-1 rounded-full">
-                    🛡️ 10-Year SLA
+                    10-Year SLA
                   </span>
                 </div>
               </div>
 
               {/* 5. ATTRACTIVE & ENLARGED LUXURY CTA BUTTONS */}
               <div
-                className="flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-6 pointer-events-auto mt-2 transition-all duration-300"
+                className="flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-6 pointer-events-auto mt-2 transition-all duration-300"
                 style={{
                   opacity: buttonsOpacity,
+                  visibility: buttonsOpacity > 0.05 ? "visible" : "hidden",
                   transform: `translateY(${buttonsY}px) scale(${buttonsScale})`,
                 }}
               >
@@ -532,7 +476,7 @@ export default function HeroScrollCanvas() {
                   className="group relative px-8 py-4 sm:px-10 sm:py-4.5 rounded-full text-xs sm:text-sm font-poppins font-bold tracking-[0.2em] uppercase border border-gold/50 text-gold hover:border-gold hover:text-white hover:scale-105 active:scale-95 transition-all duration-500 backdrop-blur-md bg-black/60 shadow-xl overflow-hidden">
                   <span className="absolute inset-0 bg-gold/15 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
                   <span className="relative z-10 flex items-center gap-2">
-                    🕹️ 360° Studio Inspector
+                    360° Studio Inspector
                   </span>
                 </Link>
 
@@ -550,17 +494,18 @@ export default function HeroScrollCanvas() {
 
           {/* Scroll Hint */}
           {scrollHintOpacity > 0.01 && !isHolding && (
-            <div className="absolute bottom-10 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-3"
+            <div className="absolute bottom-10 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-3 pointer-events-none"
               style={{ opacity: scrollHintOpacity }}>
-              <span className="text-white/40 text-[10px] tracking-[0.4em] uppercase font-poppins">Scroll to Explore</span>
+              <span className="text-white/85 text-[10px] tracking-[0.4em] uppercase font-poppins">Scroll to Explore</span>
               <div className="w-6 h-10 border-2 border-white/20 rounded-full flex justify-center backdrop-blur-sm">
                 <div className="w-1.5 h-3 bg-gold rounded-full mt-2" style={{ animation: "scrollBounce 2s ease-in-out infinite" }} />
               </div>
             </div>
           )}
-        </div>
-
-      <div ref={spacerRef} className="relative" style={{ height: `${SCROLL_HEIGHT}vh` }} />
-    </>
+          </div>
+      </div>
+    </div>
   );
 }
+
+

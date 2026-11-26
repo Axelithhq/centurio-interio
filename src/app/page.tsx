@@ -1,46 +1,40 @@
-import Image from "next/image";
-import Link from "next/link";
-import SpatialPreview from "@/components/SpatialPreview";
-
-const spaces = [
-  { title: "Before & after", image: "/transformations/room1_after.jpg", href: "/revelations" },
-  { title: "Interior gallery", image: "/transformations/room2_after.jpg", href: "/gallery" },
-  { title: "Design portfolio", image: "/transformations/room3_after.jpg", href: "/portfolio" },
-];
+import HeroScrollCanvas from "@/components/HeroScrollCanvas";
+import StudioPhilosophySection from "@/components/StudioPhilosophySection";
+import ServicesSuiteSection from "@/components/ServicesSuiteSection";
+import SelectedPortfolioSection from "@/components/SelectedPortfolioSection";
+import BeforeAfterSlider from "@/components/BeforeAfterSlider";
+import ProcessTimeline from "@/components/ProcessTimeline";
+import StatsCounter from "@/components/StatsCounter";
+import TestimonialsSection from "@/components/TestimonialsSection";
+import LayoutGallery from "@/components/LayoutGallery";
+import FaqSection from "@/components/FaqSection";
+import PrivateEngagementSection from "@/components/PrivateEngagementSection";
+import StudioTour from "@/components/StudioTour";
 
 export default function HomePage() {
   return (
-    <div className="studio-home">
-      <section className="studio-hero">
-        <div className="studio-hero-copy">
-          <p className="studio-label">Interior design studio · Jaipur</p>
-          <h1>Interiors with <em>depth.</em></h1>
-          <p>Centurio Designs brings layout, light and material together to create considered interiors for homes and businesses.</p>
-          <div className="studio-actions">
-            <Link className="studio-button" href="/contact">Discuss your project <span aria-hidden="true">↗</span></Link>
-            <Link className="studio-text-link" href="/portfolio">View portfolio <span aria-hidden="true">↗</span></Link>
+    <div className="bg-luxury-dark text-white">
+      <HeroScrollCanvas />
+      <StudioPhilosophySection />
+      <ServicesSuiteSection />
+      <SelectedPortfolioSection />
+      <StudioTour />
+      <BeforeAfterSlider />
+      <section id="process" className="relative py-20 md:py-32">
+        <div className="max-w-7xl mx-auto px-4 md:px-8">
+          <div className="text-center max-w-3xl mx-auto mb-12 md:mb-20">
+            <h2 className="font-serif-luxury text-4xl sm:text-5xl">Our <span className="gold-text">Design Process</span></h2>
+            <p className="text-gray-300 mt-4">From the first consultation to the finished interior.</p>
           </div>
-        </div>
-        <SpatialPreview />
-      </section>
-      <section className="studio-works" aria-labelledby="works-title">
-        <div className="studio-section-heading">
-          <h2 id="works-title">Explore the studio</h2>
-          <Link className="studio-text-link" href="/services">Design services <span aria-hidden="true">↗</span></Link>
-        </div>
-        <div className="studio-cards">
-          {spaces.map(({ title, image, href }) => (
-            <Link className="studio-card" key={href} href={href}>
-              <div className="studio-card-image"><Image src={image} alt="" fill sizes="(max-width: 600px) 100vw, (max-width: 1400px) 33vw, 420px" /></div>
-              <span>{title} <span aria-hidden="true">↗</span></span>
-            </Link>
-          ))}
+          <ProcessTimeline />
         </div>
       </section>
-      <section className="studio-next">
-        <h2>From first sketch to furnishing.</h2>
-        <Link className="studio-text-link" href="/design-process">See the design process <span aria-hidden="true">↗</span></Link>
-      </section>
+      <StatsCounter />
+      <TestimonialsSection />
+      <LayoutGallery />
+      <FaqSection />
+      <PrivateEngagementSection />
     </div>
   );
 }
+
