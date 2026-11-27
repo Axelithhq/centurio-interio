@@ -41,7 +41,7 @@ export default function Footer() {
 
       {/* ===== MAIN FOOTER CONTAINER ===== */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 md:py-28 relative z-10">
-        
+
         {/* 3D Horizon Unfold Grid */}
         <motion.div
           initial={false}
@@ -113,12 +113,12 @@ export default function Footer() {
             </h4>
             <ul className="space-y-2.5 text-xs font-mono">
               {[
-                { href: "/#hero", label: "01 // Home Sanctuary" },
+                { href: "/", label: "01 // Home Sanctuary" },
                 { href: "/#about", label: "02 // Design Philosophy" },
                 { href: "/#services", label: "03 // Services Suite" },
                 { href: "/#portfolio", label: "04 // Selected Portfolio" },
-                { href: "/#inspector", label: "05 // 360° Inspector" },
-                { href: "/#revelations", label: "06 // Interior Revelations" },
+                { href: "/inspector", label: "05 // 360° Inspector" },
+                { href: "/#transformations", label: "06 // Interior Revelations" },
                 { href: "/#process", label: "07 // Process Methodology" },
                 { href: "/#gallery", label: "08 // Visual Gallery" },
                 { href: "/#testimonials", label: "09 // Client Reverence" },
@@ -172,7 +172,7 @@ export default function Footer() {
 
         {/* ===== FOOTER SUB-BAR: COMPLIANCE HYPERLINKS & BACK-TO-TOP ===== */}
         <div className="pt-8 flex flex-col lg:flex-row items-center justify-between gap-6 text-xs font-mono text-gray-500">
-          
+
           {/* Copyright Line */}
           <div className="flex items-center gap-2 text-center lg:text-left">
             <span>&copy; {new Date().getFullYear()} CENTURIO DESIGNS.</span>
@@ -184,7 +184,7 @@ export default function Footer() {
           <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6 text-gray-400">
             <Link
               href="/privacy"
-              
+
               className="hover:text-gold transition-colors underline underline-offset-4 decoration-gold/30 hover:decoration-gold"
             >
               Privacy Policy
@@ -192,7 +192,7 @@ export default function Footer() {
             <span className="text-gray-700">•</span>
             <Link
               href="/terms"
-              
+
               className="hover:text-gold transition-colors underline underline-offset-4 decoration-gold/30 hover:decoration-gold"
             >
               Terms &amp; Conditions
