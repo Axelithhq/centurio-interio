@@ -36,6 +36,8 @@ export default function HeroScrollCanvas() {
       let previousProgress = -1;
       let target = 0;
       let disposed = false;
+      let lastTick = 0;
+      let direction = 1;
 
       function schedule() {
         if (!disposed && !frameRequest) frameRequest = requestAnimationFrame(update);
@@ -62,7 +64,7 @@ export default function HeroScrollCanvas() {
         const width = surface.clientWidth;
         const height = surface.clientHeight;
         if (!width || !height) return;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(5_000_000 / (width * height)));
         const pixelWidth = Math.round(width * dpr);
         const pixelHeight = Math.round(height * dpr);
         if (surface.width !== pixelWidth || surface.height !== pixelHeight) {
@@ -79,15 +81,20 @@ export default function HeroScrollCanvas() {
         painted = index;
       }
 
-      function update() {
+      function update(now: number) {
         frameRequest = 0;
-        progress = Math.abs(target - progress) < 0.001 ? target : progress + (target - progress) * 0.2;
+        const elapsed = Math.min(lastTick ? now - lastTick : 16.7, 48);
+        const blend = 1 - Math.exp(-elapsed / 62);
+        const delta = target - progress;
+        progress = Math.abs(delta) < 0.0008 ? target : progress + delta * blend;
+        lastTick = progress === target ? 0 : now;
         const index = Math.round(progress * (TOTAL_FRAMES - 1));
         const targetIndex = Math.round(target * (TOTAL_FRAMES - 1));
-        const direction = target < progress ? -1 : 1;
+        if (delta !== 0) direction = Math.sign(delta);
         const candidates = [index, targetIndex];
         for (let distance = 1; distance <= 10; distance++) {
-          candidates.push(index + distance * direction, index - distance * direction);
+          candidates.push(index + distance * direction);
+          if (distance <= 4) candidates.push(index - distance * direction);
         }
         for (const candidate of candidates) {
           if (pending.size >= 5) break;
@@ -115,7 +122,9 @@ export default function HeroScrollCanvas() {
       function measure() {
         const bounds = section.getBoundingClientRect();
         const distance = bounds.height - surface.clientHeight;
-        target = distance > 0 ? Math.max(0, Math.min(1, -bounds.top / distance)) : 0;
+        const nextTarget = distance > 0 ? Math.max(0, Math.min(1, -bounds.top / distance)) : 0;
+        if (nextTarget === target && (bounds.bottom <= 0 || bounds.top >= surface.clientHeight)) return;
+        target = nextTarget;
         schedule();
       }
 
@@ -218,10 +227,10 @@ export default function HeroScrollCanvas() {
             <h1>Designing Spaces That Inspire</h1>
             <Link href="/contact" className="studio-button">Start your project</Link>
           </div>
-          <div className="cinematic-motion">
+          <div className="cinematic-motion cinematic-overlays">
           {/* Heavy Vignette */}
           <div className="absolute inset-0 pointer-events-none z-10" style={{
-            background: "radial-gradient(ellipse at center, transparent 30%, rgba(0,0,0,0.4) 65%, rgba(0,0,0,0.85) 100%)"
+            background: "radial-gradient(ellipse at center, rgba(0,0,0,0.32) 18%, rgba(0,0,0,0.15) 52%, rgba(0,0,0,0.72) 100%)"
           }} />
 
           {/* ═══ Smooth Background Cover (Matching last frame color #0C0B0A, opening after Passion & Precision) ═══ */}
@@ -422,7 +431,7 @@ export default function HeroScrollCanvas() {
 
               {/* 4. Glass Description Panel with Feature Chips */}
               <div
-                className="inline-block backdrop-blur-xl bg-black/60 rounded-2xl px-4 sm:px-8 py-3 sm:py-5 border border-gold/30 mb-3 sm:mb-8 shadow-2xl transition-all duration-300 max-w-2xl mx-auto"
+                className="inline-block backdrop-blur-xl bg-black/75 rounded-2xl px-4 sm:px-8 py-3 sm:py-5 border border-gold/30 mb-3 sm:mb-8 shadow-2xl transition-all duration-300 max-w-2xl mx-auto"
                 style={{ opacity: descOpacity, transform: `translateY(${descY}px)` }}
               >
                 <p className="text-gray-200 text-xs sm:text-sm md:text-base font-poppins font-light tracking-wide leading-relaxed mb-4">
@@ -448,7 +457,7 @@ export default function HeroScrollCanvas() {
 
               {/* 5. ATTRACTIVE & ENLARGED LUXURY CTA BUTTONS */}
               <div
-                className="flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-6 pointer-events-auto mt-2 transition-all duration-300"
+                className="cinematic-actions flex flex-wrap items-center justify-center gap-2 sm:gap-4 pointer-events-auto mt-2"
                 style={{
                   opacity: buttonsOpacity,
                   visibility: buttonsOpacity > 0.05 ? "visible" : "hidden",
@@ -496,7 +505,7 @@ export default function HeroScrollCanvas() {
           {scrollHintOpacity > 0.01 && !isHolding && (
             <div className="absolute bottom-10 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-3 pointer-events-none"
               style={{ opacity: scrollHintOpacity }}>
-              <span className="text-white/85 text-[10px] tracking-[0.4em] uppercase font-poppins">Scroll to Explore</span>
+              <span className="text-white text-[11px] tracking-[0.25em] uppercase font-poppins">Scroll to Explore</span>
               <div className="w-6 h-10 border-2 border-white/20 rounded-full flex justify-center backdrop-blur-sm">
                 <div className="w-1.5 h-3 bg-gold rounded-full mt-2" style={{ animation: "scrollBounce 2s ease-in-out infinite" }} />
               </div>
@@ -507,5 +516,6 @@ export default function HeroScrollCanvas() {
     </div>
   );
 }
+
 
 

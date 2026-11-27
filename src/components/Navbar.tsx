@@ -26,7 +26,8 @@ export default function Navbar() {
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 80);
-    window.addEventListener("scroll", handleScroll);
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
@@ -77,7 +78,7 @@ export default function Navbar() {
           <div className="w-px h-5 bg-white/10 hidden xl:block shrink-0" />
 
           {/* Desktop Page Navigation Buttons */}
-          <div className="hidden lg:flex items-center gap-1 overflow-x-auto no-scrollbar">
+          <div className="hidden xl:flex items-center gap-1 overflow-x-auto no-scrollbar">
             {navItems.map((item) => {
               const isActive = pathname === item.path;
               return (
@@ -86,7 +87,7 @@ export default function Navbar() {
                   href={item.path} aria-current={isActive ? "page" : undefined} prefetch={item.path === "/inspector" ? false : undefined}
                   className={`text-[10.5px] font-mono tracking-wider uppercase transition-all duration-300 px-3 py-1.5 rounded-full shrink-0 ${
                     isActive
-                      ? "bg-gold text-white font-semibold shadow-md shadow-gold/20"
+                      ? "bg-gold text-charcoal font-semibold shadow-md shadow-gold/20"
                       : "text-gray-300 hover:text-gold hover:bg-white/10"
                   }`}
                 >
@@ -109,7 +110,7 @@ export default function Navbar() {
           {/* Mobile Toggle */}
           <button
             onClick={() => setMobileOpen(!mobileOpen)}
-            className="lg:hidden w-9 h-9 flex flex-col items-center justify-center gap-1.5 focus-visible:ring-2 focus-visible:ring-gold rounded-full hover:bg-white/10 transition-colors shrink-0"
+            className="xl:hidden w-11 h-11 flex flex-col items-center justify-center gap-1.5 focus-visible:ring-2 focus-visible:ring-gold rounded-full hover:bg-white/10 transition-colors shrink-0"
             aria-label="Toggle menu" aria-expanded={mobileOpen} aria-controls="original-mobile-navigation"
           >
             <motion.span
@@ -136,10 +137,10 @@ export default function Navbar() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.3, ease: "easeOut" }}
-            className="fixed inset-x-0 top-[72px] z-50 flex justify-center px-4 sm:px-6 lg:hidden pointer-events-none"
+            className="fixed inset-x-0 top-[72px] z-50 flex justify-center px-4 sm:px-6 xl:hidden pointer-events-none"
           >
             <div className="bg-[#141210]/98 backdrop-blur-2xl border border-gold/30 rounded-3xl shadow-2xl shadow-black/50 overflow-hidden w-full max-w-sm pointer-events-auto">
-              <div className="p-5 space-y-1 max-h-[75vh] overflow-y-auto">
+              <div className="p-5 space-y-1 max-h-[calc(100svh-88px)] overflow-y-auto">
                 {navItems.map((item, i) => {
                   const isActive = pathname === item.path;
                   return (
@@ -152,9 +153,9 @@ export default function Navbar() {
                       <Link
                         href={item.path} aria-current={isActive ? "page" : undefined} prefetch={item.path === "/inspector" ? false : undefined}
                         onClick={() => setMobileOpen(false)}
-                        className={`block py-2.5 px-4 text-xs font-mono tracking-widest rounded-2xl uppercase transition-all flex items-center justify-between ${
+                        className={`min-h-11 py-2.5 px-4 text-xs font-mono tracking-widest rounded-2xl uppercase transition-all flex items-center justify-between ${
                           isActive
-                            ? "bg-gold text-white font-bold"
+                            ? "bg-gold text-charcoal font-bold"
                             : "text-gray-300 hover:text-gold hover:bg-white/5"
                         }`}
                       >
@@ -181,3 +182,4 @@ export default function Navbar() {
     </div>
   );
 }
+
