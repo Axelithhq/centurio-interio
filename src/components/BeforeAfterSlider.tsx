@@ -12,10 +12,7 @@ export default function BeforeAfterSlider() {
   const [sliderPos, setSliderPos] = useState(50);
 
   const sectionRef = useRef<HTMLDivElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const isDragging = useRef(false);
-  const rafId = useRef<number>(0);
-  const targetX = useRef(50);
+  const gesture = useRef<{ id: number; x: number; y: number; dragging: boolean } | null>(null);
 
   const sliderX = useMotionValue(50);
   const reduceMotion = useReducedMotion();
@@ -33,55 +30,52 @@ export default function BeforeAfterSlider() {
   const easedScroll = useSpring(scrollYProgress, { stiffness: 165, damping: 32, restDelta: 0.001 });
   const revealY = useTransform(easedScroll, [0, 0.6], [24, 0]);
   const revealOpacity = useTransform(easedScroll, [0, 0.4], [0.78, 1]);
-  const updatePosition = useCallback((clientX: number) => {
-    if (!containerRef.current) return;
-    const rect = containerRef.current.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const pct = Math.max(0, Math.min(100, (x / rect.width) * 100));
-    targetX.current = pct;
-    setSliderPos(Math.round(pct));
-  }, []);
-
-  const tick = useCallback(() => {
-    const current = sliderX.get();
-    const diff = targetX.current - current;
-    if (Math.abs(diff) < 0.05) {
-      sliderX.set(targetX.current);
-    } else {
-      sliderX.set(current + diff * 0.35);
-    }
-    if (isDragging.current) {
-      rafId.current = requestAnimationFrame(tick);
-    }
+  const updatePosition = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width === 0) return;
+    const value = Math.max(0, Math.min(100, (event.clientX - rect.left) / rect.width * 100));
+    sliderX.set(value);
+    setSliderPos(Math.round(value));
   }, [sliderX]);
 
-  const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (!e.isPrimary || e.button !== 0) return;
-    sliderX.stop();
-    e.currentTarget.focus({ preventScroll: true });
+  function startDrag(event: React.PointerEvent<HTMLDivElement>) {
+    if (!event.isPrimary || event.button !== 0) return;
+    const dragging = event.pointerType !== "touch";
+    gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dragging };
     setIsAutoSwiping(false);
-    isDragging.current = true;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    updatePosition(e.clientX);
-    rafId.current = requestAnimationFrame(tick);
-  }, [sliderX, updatePosition, tick]);
+    sliderX.stop();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    if (dragging) {
+      event.currentTarget.focus({ preventScroll: true });
+      updatePosition(event);
+    }
+  }
 
-  const handlePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDragging.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
-    updatePosition(e.clientX);
-  }, [updatePosition]);
+  function moveDrag(event: React.PointerEvent<HTMLDivElement>) {
+    const active = gesture.current;
+    if (!active || active.id !== event.pointerId) return;
+    if (!active.dragging) {
+      const dx = Math.abs(event.clientX - active.x);
+      const dy = Math.abs(event.clientY - active.y);
+      if (dy > 8 && dy >= dx) {
+        gesture.current = null;
+        return;
+      }
+      if (dx < 8 || dx <= dy) return;
+      active.dragging = true;
+    }
+    updatePosition(event);
+  }
 
-  const handlePointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (!e.isPrimary || !isDragging.current) return;
-    isDragging.current = false;
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-    sliderX.set(targetX.current);
-    cancelAnimationFrame(rafId.current);
-  }, []);
-
+  function finishDrag(event: React.PointerEvent<HTMLDivElement>) {
+    const active = gesture.current;
+    if (!active || active.id !== event.pointerId) return;
+    gesture.current = null;
+    if (event.type === "pointerup") updatePosition(event);
+  }
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     const step = e.shiftKey ? 10 : 2;
-    const current = targetX.current;
+    const current = sliderX.get();
     const values: Record<string, number> = {
       ArrowLeft: current - step,
       ArrowDown: current - step,
@@ -96,13 +90,13 @@ export default function BeforeAfterSlider() {
     setIsAutoSwiping(false);
     sliderX.stop();
     const next = Math.max(0, Math.min(100, value));
-    targetX.current = next;
+
     sliderX.set(next);
     setSliderPos(Math.round(next));
   }, [sliderX]);
   const switchSlide = useCallback((idx: number) => {
     setCurrentIndex(idx);
-    targetX.current = 50;
+
     setSliderPos(50);
     sliderX.stop();
     sliderX.set(50);
@@ -116,7 +110,7 @@ export default function BeforeAfterSlider() {
     const interval = setInterval(() => {
       const target = forward ? 85 : 15;
       forward = !forward;
-      targetX.current = target;
+
       animate(sliderX, target, {
         duration: 2.8,
         ease: [0.25, 1, 0.5, 1],
@@ -126,10 +120,6 @@ export default function BeforeAfterSlider() {
 
     return () => { clearInterval(interval); sliderX.stop(); };
   }, [isAutoSwiping, reduceMotion, viewMode, sliderX]);
-
-  useEffect(() => {
-    return () => cancelAnimationFrame(rafId.current);
-  }, []);
 
   return (
     <section
@@ -255,12 +245,12 @@ export default function BeforeAfterSlider() {
               {viewMode === "slider" ? (
                 /* ── SPLIT SLIDER MODE ── */
                 <div
-                  ref={containerRef}
-                  onPointerDown={handlePointerDown}
-                  onPointerMove={handlePointerMove}
-                  onPointerUp={handlePointerUp}
-                  onPointerCancel={handlePointerUp}
-                  onLostPointerCapture={handlePointerUp}
+                  onDragStart={(event) => event.preventDefault()}
+                  onPointerDown={startDrag}
+                  onPointerMove={moveDrag}
+                  onPointerUp={finishDrag}
+                  onPointerCancel={finishDrag}
+                  onLostPointerCapture={finishDrag}
                   onKeyDown={handleKeyDown}
                   tabIndex={0}
                   role="slider"
@@ -270,7 +260,7 @@ export default function BeforeAfterSlider() {
                   aria-valuemin={0}
                   aria-valuemax={100}
                   data-framing={activeItem.framing}
-                  className="comparison-frame comparison-split relative aspect-[4/3] sm:aspect-[16/10] w-full touch-pan-y rounded-2xl overflow-hidden border border-gold/40 bg-[#141210] shadow-2xl shadow-black select-none cursor-ew-resize focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold group"
+                  className="comparison-frame comparison-split relative w-full rounded-2xl overflow-hidden border border-gold/40 bg-[#141210] shadow-2xl shadow-black select-none cursor-ew-resize focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold group"
                 >
                   {/* After (Base Full Image) */}
                   <div className="absolute inset-0">
@@ -279,6 +269,7 @@ export default function BeforeAfterSlider() {
                       alt={activeItem.afterText}
                       fill
 
+                      draggable={false}
                       className="comparison-image object-cover"
                       sizes="(max-width: 1280px) 100vw, 1280px"
                     />
@@ -294,6 +285,7 @@ export default function BeforeAfterSlider() {
                       alt={activeItem.beforeText}
                       fill
 
+                      draggable={false}
                       className="comparison-image object-cover"
                       sizes="(max-width: 1280px) 100vw, 1280px"
                     />
@@ -337,9 +329,9 @@ export default function BeforeAfterSlider() {
 
                   {/* Drag Hint */}
                   {!isAutoSwiping && (
-                    <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-10 bg-black/80 backdrop-blur-md border border-white/20 px-4 py-2 rounded-full text-xs font-mono text-gray-300 shadow-xl pointer-events-none hidden sm:flex items-center gap-2">
+                    <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-10 bg-black/80 backdrop-blur-md border border-white/20 px-4 py-2 rounded-full text-xs font-mono text-gray-300 shadow-xl pointer-events-none hidden sm:flex items-center gap-2 whitespace-nowrap">
                       <span>←</span>
-                      <span>DRAG OR USE ARROW KEYS TO COMPARE</span>
+                      <span>DRAG TO COMPARE</span>
                       <span>→</span>
                     </div>
                   )}
@@ -353,6 +345,7 @@ export default function BeforeAfterSlider() {
                       src={activeItem.beforeImage}
                       alt={activeItem.beforeText}
                       fill
+                      draggable={false}
                       className="comparison-image object-cover"
                       sizes="(max-width: 768px) 100vw, 50vw"
                     />
@@ -372,6 +365,7 @@ export default function BeforeAfterSlider() {
                       src={activeItem.afterImage}
                       alt={activeItem.afterText}
                       fill
+                      draggable={false}
                       className="comparison-image object-cover"
                       sizes="(max-width: 768px) 100vw, 50vw"
                     />
