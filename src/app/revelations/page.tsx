@@ -11,7 +11,7 @@ export default function RevelationsPage() {
       {/* ===== 1. PAGE HEADER ===== */}
       <PageHeader
         title="Interior Revelations"
-        subtitle="Photorealistic 1:1 Pixel Alignment Before & After Construction Transformations"
+        subtitle="Compare finish, lighting and material choices in our interior design studies."
       />
 
       {/* ===== 2. BEFORE & AFTER TRANSFORMATIONS SECTION ===== */}

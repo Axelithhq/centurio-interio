@@ -604,3 +604,18 @@ html, body { overflow-x:clip; }
   .cinematic-final > :nth-child(4) > div { display:none; }
   .cinematic-final .font-playfair { font-size:clamp(30px,8svh,56px); }
 }
+
+/* Keep both source images in one coordinate system so the split stays aligned. */
+.comparison-frame[data-framing="portrait"] .comparison-image { object-fit:contain; }
+.comparison-frame[data-framing="landscape"] .comparison-image { object-position:center 58%; }
+@media (prefers-reduced-motion: reduce) {
+  #transformations *, #transformations *::before, #transformations *::after { animation-duration:0.01ms !important; }
+}
+.comparison-split[data-framing="portrait"] { width:min(100%, 490px); aspect-ratio:3/4; margin-inline:auto; }
+.comparison-frame[data-framing="portrait"]:not(.comparison-split) > div { aspect-ratio:3/4; }
+.comparison-frame[data-framing="portrait"]:not(.comparison-split) { max-width:960px; margin-inline:auto; }
+
+/* Match each landscape source image's aspect ratio in both comparison modes. */
+.comparison-frame[data-framing="landscape"] .comparison-image { object-position:center; }
+.comparison-split[data-framing="landscape"] { width:min(100%, 760px); aspect-ratio:4/3; margin-inline:auto; }
+.comparison-frame[data-framing="landscape"]:not(.comparison-split) > div { aspect-ratio:4/3; }

@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import Image from "next/image";
-import { motion, useMotionValue, useTransform, animate, useScroll, AnimatePresence } from "framer-motion";
+import { motion, useMotionValue, useTransform, animate, useScroll, useSpring, useReducedMotion, AnimatePresence } from "framer-motion";
 import { transformations } from "@/lib/data";
 
 export default function BeforeAfterSlider() {
@@ -18,6 +18,7 @@ export default function BeforeAfterSlider() {
   const targetX = useRef(50);
 
   const sliderX = useMotionValue(50);
+  const reduceMotion = useReducedMotion();
   const beforeClip = useTransform(sliderX, (v) => `inset(0 ${100 - v}% 0 0)`);
   const dividerLeft = useTransform(sliderX, (v) => `${v}%`);
 
@@ -29,15 +30,9 @@ export default function BeforeAfterSlider() {
     offset: ["start end", "center center"],
   });
 
-  const frameX = useTransform(scrollYProgress, [0, 1], [240, 0]);
-  const frameY = useTransform(scrollYProgress, [0, 1], [180, 0]);
-  const frameRotateY = useTransform(scrollYProgress, [0, 1], [-32, 0]);
-  const frameRotateX = useTransform(scrollYProgress, [0, 1], [-18, 0]);
-  const frameScale = useTransform(scrollYProgress, [0, 1], [0.76, 1]);
-  const frameOpacity = useTransform(scrollYProgress, [0, 0.35, 1], [0, 1]);
-  const scanBeamY = useTransform(scrollYProgress, [0.2, 0.8], ["-100%", "200%"]);
-
-  /* ── Pointer Drag Physics ── */
+  const easedScroll = useSpring(scrollYProgress, { stiffness: 165, damping: 32, restDelta: 0.001 });
+  const revealY = useTransform(easedScroll, [0, 0.6], [24, 0]);
+  const revealOpacity = useTransform(easedScroll, [0, 0.4], [0.78, 1]);
   const updatePosition = useCallback((clientX: number) => {
     if (!containerRef.current) return;
     const rect = containerRef.current.getBoundingClientRect();
@@ -60,51 +55,62 @@ export default function BeforeAfterSlider() {
     }
   }, [sliderX]);
 
-  const handlePointerDown = useCallback((e: React.PointerEvent) => {
-    e.preventDefault();
+  const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    sliderX.stop();
+    e.currentTarget.focus({ preventScroll: true });
     setIsAutoSwiping(false);
     isDragging.current = true;
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
     updatePosition(e.clientX);
     rafId.current = requestAnimationFrame(tick);
-  }, [updatePosition, tick]);
+  }, [sliderX, updatePosition, tick]);
 
-  const handlePointerMove = useCallback((e: React.PointerEvent) => {
-    if (!isDragging.current) return;
+  const handlePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDragging.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
     updatePosition(e.clientX);
   }, [updatePosition]);
 
-  const handlePointerUp = useCallback((e: React.PointerEvent) => {
+  const handlePointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (!e.isPrimary || !isDragging.current) return;
     isDragging.current = false;
-    (e.target as HTMLElement).releasePointerCapture(e.pointerId);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    sliderX.set(targetX.current);
     cancelAnimationFrame(rafId.current);
   }, []);
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     const step = e.shiftKey ? 10 : 2;
-    const current = sliderX.get();
-    if (e.key === "ArrowLeft") {
-      const next = Math.max(0, current - step);
-      sliderX.set(next);
-      setSliderPos(Math.round(next));
-    }
-    if (e.key === "ArrowRight") {
-      const next = Math.min(100, current + step);
-      sliderX.set(next);
-      setSliderPos(Math.round(next));
-    }
+    const current = targetX.current;
+    const values: Record<string, number> = {
+      ArrowLeft: current - step,
+      ArrowDown: current - step,
+      ArrowRight: current + step,
+      ArrowUp: current + step,
+      Home: 0,
+      End: 100,
+    };
+    const value = values[e.key];
+    if (value === undefined) return;
+    e.preventDefault();
+    setIsAutoSwiping(false);
+    sliderX.stop();
+    const next = Math.max(0, Math.min(100, value));
+    targetX.current = next;
+    sliderX.set(next);
+    setSliderPos(Math.round(next));
   }, [sliderX]);
-
   const switchSlide = useCallback((idx: number) => {
     setCurrentIndex(idx);
     targetX.current = 50;
     setSliderPos(50);
-    animate(sliderX, 50, { type: "spring", stiffness: 200, damping: 25 });
+    sliderX.stop();
+    sliderX.set(50);
   }, [sliderX]);
 
   /* ── Automated Auto-Swipe Feature ── */
   useEffect(() => {
-    if (!isAutoSwiping || viewMode !== "slider") return;
+    if (reduceMotion || !isAutoSwiping || viewMode !== "slider") return;
 
     let forward = true;
     const interval = setInterval(() => {
@@ -118,8 +124,8 @@ export default function BeforeAfterSlider() {
       });
     }, 3200);
 
-    return () => clearInterval(interval);
-  }, [isAutoSwiping, viewMode, sliderX]);
+    return () => { clearInterval(interval); sliderX.stop(); };
+  }, [isAutoSwiping, reduceMotion, viewMode, sliderX]);
 
   useEffect(() => {
     return () => cancelAnimationFrame(rafId.current);
@@ -135,13 +141,13 @@ export default function BeforeAfterSlider() {
       <div className="ambient-orb ambient-orb-gold w-[500px] h-[500px] top-10 -right-40 animate-orb-float opacity-30" />
       <div className="ambient-orb ambient-orb-warm w-[400px] h-[400px] bottom-10 -left-20 animate-orb-float-2 opacity-30" />
 
-      <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12 relative z-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 relative z-10">
 
         {/* ── SECTION HEADER ── */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12 sm:mb-16 pb-8 border-b border-white/10">
           <div>
             <motion.div
-              initial={{ opacity: 0, x: -20 }}
+              initial={reduceMotion ? false : { opacity: 0, x: -12 }}
               whileInView={{ opacity: 1, x: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.6 }}
@@ -153,7 +159,7 @@ export default function BeforeAfterSlider() {
               </span>
             </motion.div>
             <motion.h2
-              initial={{ opacity: 0, y: 30 }}
+              initial={reduceMotion ? false : { opacity: 0, y: 16 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.8, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
@@ -197,7 +203,7 @@ export default function BeforeAfterSlider() {
             </div>
 
             {/* Auto Swipe Button */}
-            {viewMode === "slider" && (
+            {viewMode === "slider" && !reduceMotion && (
               <button
                 onClick={() => setIsAutoSwiping(!isAutoSwiping)}
                 className={`px-4 py-2 text-xs font-mono uppercase tracking-widest rounded-full border transition-all duration-300 flex items-center gap-2 shadow-lg ${
@@ -235,23 +241,16 @@ export default function BeforeAfterSlider() {
 
         {/* ── UNIQUE 3D BOTTOM-RIGHT ISOMETRIC UNFOLD FRAME ── */}
         <motion.div
-          style={{
-            x: frameX,
-            y: frameY,
-            rotateY: frameRotateY,
-            rotateX: frameRotateX,
-            scale: frameScale,
-            opacity: frameOpacity,
-          }}
+          style={reduceMotion ? undefined : { y: revealY, opacity: revealOpacity }}
           className="perspective-1000 relative transform-gpu"
         >
-          <AnimatePresence mode="wait">
+          <AnimatePresence initial={false} mode="wait">
             <motion.div
               key={activeItem.id + viewMode}
-              initial={{ opacity: 0, rotateY: 8, scale: 0.96 }}
-              animate={{ opacity: 1, rotateY: 0, scale: 1 }}
-              exit={{ opacity: 0, rotateY: -8, scale: 0.96 }}
-              transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+              initial={reduceMotion ? false : { opacity: 0.85 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0.85 }}
+              transition={{ duration: reduceMotion ? 0 : 0.16 }}
             >
               {viewMode === "slider" ? (
                 /* ── SPLIT SLIDER MODE ── */
@@ -261,29 +260,26 @@ export default function BeforeAfterSlider() {
                   onPointerMove={handlePointerMove}
                   onPointerUp={handlePointerUp}
                   onPointerCancel={handlePointerUp}
+                  onLostPointerCapture={handlePointerUp}
                   onKeyDown={handleKeyDown}
                   tabIndex={0}
                   role="slider"
                   aria-label="Before and after transformation comparison slider"
                   aria-valuenow={sliderPos}
+                  aria-valuetext={sliderPos + "% of the left image visible"}
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  className="relative h-[480px] sm:h-[580px] lg:h-[640px] w-full rounded-2xl overflow-hidden border border-gold/40 bg-[#141210] shadow-2xl shadow-black select-none cursor-ew-resize outline-none group"
+                  data-framing={activeItem.framing}
+                  className="comparison-frame comparison-split relative aspect-[4/3] sm:aspect-[16/10] w-full touch-pan-y rounded-2xl overflow-hidden border border-gold/40 bg-[#141210] shadow-2xl shadow-black select-none cursor-ew-resize focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold group"
                 >
-                  {/* Holographic Beam Scan Line */}
-                  <motion.div
-                    style={{ y: scanBeamY }}
-                    className="absolute inset-x-0 h-1 z-30 bg-gradient-to-r from-transparent via-gold to-transparent opacity-60 blur-xs pointer-events-none"
-                  />
-
                   {/* After (Base Full Image) */}
                   <div className="absolute inset-0">
                     <Image
                       src={activeItem.afterImage}
                       alt={activeItem.afterText}
                       fill
-                      priority
-                      className="object-cover"
+
+                      className="comparison-image object-cover"
                       sizes="(max-width: 1280px) 100vw, 1280px"
                     />
                   </div>
@@ -297,8 +293,8 @@ export default function BeforeAfterSlider() {
                       src={activeItem.beforeImage}
                       alt={activeItem.beforeText}
                       fill
-                      priority
-                      className="object-cover filter contrast-[1.05]"
+
+                      className="comparison-image object-cover"
                       sizes="(max-width: 1280px) 100vw, 1280px"
                     />
                   </motion.div>
@@ -326,15 +322,15 @@ export default function BeforeAfterSlider() {
                   </motion.div>
 
                   {/* Floating BEFORE & AFTER Corner Badges */}
-                  <div className="absolute top-6 left-6 z-10">
+                  <div className="absolute top-3 left-3 sm:top-6 sm:left-6 z-10">
                     <span className="bg-black/80 text-amber-300 px-4 py-2 text-xs font-mono tracking-widest uppercase rounded-full border border-amber-400/40 backdrop-blur-md shadow-lg flex items-center gap-2">
                       <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-                      BEFORE: {sliderPos}%
+                      Before
                     </span>
                   </div>
-                  <div className="absolute top-6 right-6 z-10">
+                  <div className="absolute top-3 right-3 sm:top-6 sm:right-6 z-10">
                     <span className="bg-black/80 text-gold px-4 py-2 text-xs font-mono tracking-widest uppercase rounded-full border border-gold/40 backdrop-blur-md shadow-lg flex items-center gap-2">
-                      AFTER: {100 - sliderPos}%
+                      After
                       <span className="w-1.5 h-1.5 rounded-full bg-gold animate-pulse" />
                     </span>
                   </div>
@@ -350,41 +346,41 @@ export default function BeforeAfterSlider() {
                 </div>
               ) : (
                 /* ── SIDE-BY-SIDE COMPARISON GRID MODE ── */
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 h-[580px] lg:h-[640px] w-full">
+                <div data-framing={activeItem.framing} className="comparison-frame grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
                   {/* Before Card */}
-                  <div className="relative h-full rounded-2xl overflow-hidden border border-amber-500/30 bg-[#141210] group">
+                  <div className="relative aspect-[4/3] sm:aspect-[16/10] rounded-2xl overflow-hidden border border-amber-500/30 bg-[#141210] group">
                     <Image
                       src={activeItem.beforeImage}
                       alt={activeItem.beforeText}
                       fill
-                      className="object-cover group-hover:scale-105 transition-transform duration-700"
+                      className="comparison-image object-cover"
                       sizes="(max-width: 768px) 100vw, 50vw"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
-                    <div className="absolute top-6 left-6 bg-black/80 text-amber-300 px-4 py-2 text-xs font-mono tracking-widest uppercase rounded-full border border-amber-400/40 backdrop-blur-md">
-                      BEFORE TRANSFORMATION
+                    <div className="absolute top-3 left-3 sm:top-6 sm:left-6 bg-black/80 text-amber-300 px-4 py-2 text-xs font-mono tracking-widest uppercase rounded-full border border-amber-400/40 backdrop-blur-md">
+                      Before
                     </div>
                     <div className="absolute bottom-6 left-6 right-6 text-white space-y-1">
-                      <p className="text-amber-300 text-xs font-mono uppercase tracking-wider">Initial Condition</p>
+                      <p className="text-amber-300 text-xs font-mono uppercase tracking-wider">Concept starting point</p>
                       <h4 className="font-serif-luxury text-xl text-white font-medium">{activeItem.beforeText}</h4>
                     </div>
                   </div>
 
                   {/* After Card */}
-                  <div className="relative h-full rounded-2xl overflow-hidden border border-gold/50 bg-[#141210] group">
+                  <div className="relative aspect-[4/3] sm:aspect-[16/10] rounded-2xl overflow-hidden border border-gold/50 bg-[#141210] group">
                     <Image
                       src={activeItem.afterImage}
                       alt={activeItem.afterText}
                       fill
-                      className="object-cover group-hover:scale-105 transition-transform duration-700"
+                      className="comparison-image object-cover"
                       sizes="(max-width: 768px) 100vw, 50vw"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
-                    <div className="absolute top-6 left-6 bg-black/80 text-gold px-4 py-2 text-xs font-mono tracking-widest uppercase rounded-full border border-gold/50 backdrop-blur-md shadow-lg">
-                      AFTER ARCHITECTURAL REVELATION
+                    <div className="absolute top-3 left-3 sm:top-6 sm:left-6 bg-black/80 text-gold px-4 py-2 text-xs font-mono tracking-widest uppercase rounded-full border border-gold/50 backdrop-blur-md shadow-lg">
+                      After
                     </div>
                     <div className="absolute bottom-6 left-6 right-6 text-white space-y-1">
-                      <p className="text-gold text-xs font-mono uppercase tracking-wider">Finished Design</p>
+                      <p className="text-gold text-xs font-mono uppercase tracking-wider">Design visualisation</p>
                       <h4 className="font-serif-luxury text-xl text-white font-medium">{activeItem.afterText}</h4>
                     </div>
                   </div>
@@ -393,46 +389,7 @@ export default function BeforeAfterSlider() {
             </motion.div>
           </AnimatePresence>
 
-          {/* ── PROJECT SPECIFICATIONS BOTTOM CARDS ── */}
-          <div className="mt-8 grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="p-5 rounded-xl bg-black/60 backdrop-blur-md border border-white/10 flex flex-col justify-between">
-              <span className="text-gold text-[10px] font-mono uppercase tracking-widest">Location</span>
-              <span className="text-white text-sm font-semibold font-mono mt-2">{activeItem.location}</span>
-            </div>
-            <div className="p-5 rounded-xl bg-black/60 backdrop-blur-md border border-white/10 flex flex-col justify-between">
-              <span className="text-gold text-[10px] font-mono uppercase tracking-widest">Spatial Footprint</span>
-              <span className="text-white text-sm font-semibold font-mono mt-2">{activeItem.area}</span>
-            </div>
-            <div className="p-5 rounded-xl bg-black/60 backdrop-blur-md border border-white/10 flex flex-col justify-between">
-              <span className="text-gold text-[10px] font-mono uppercase tracking-widest">Execution Timeline</span>
-              <span className="text-white text-sm font-semibold font-mono mt-2">{activeItem.duration}</span>
-            </div>
-            <div className="p-5 rounded-xl bg-black/60 backdrop-blur-md border border-gold/30 flex flex-col justify-between">
-              <span className="text-gold text-[10px] font-mono uppercase tracking-widest">Category</span>
-              <span className="text-gold text-sm font-semibold font-mono mt-2">{activeItem.category}</span>
-            </div>
-          </div>
-
-          {/* Key Design Highlights */}
-          <div className="mt-4 p-6 rounded-xl bg-black/70 backdrop-blur-md border border-gold/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <span className="w-2.5 h-2.5 rounded-full bg-gold animate-ping" />
-              <span className="text-white text-xs font-mono uppercase tracking-widest font-semibold">
-                Key Interventions:
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              {activeItem.highlights.map((h, i) => (
-                <span
-                  key={i}
-                  className="px-3 py-1 rounded-full bg-gold/10 border border-gold/30 text-gold text-xs font-mono"
-                >
-                  ✦ {h}
-                </span>
-              ))}
-            </div>
-          </div>
-
+          <p className="mt-4 text-center text-sm leading-relaxed text-gray-300">{activeItem.caption}</p>
         </motion.div>
 
       </div>
