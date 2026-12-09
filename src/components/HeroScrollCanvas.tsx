@@ -5,10 +5,10 @@ import Link from "next/link";
 import NextImage from "next/image";
 
 const TOTAL_FRAMES = 180;
-const POSTER = "/Hero-Sequence/ezgif-frame-001.webp";
+const POSTER = "/Hero-Sequence/lakefront-jaipur-v1/ezgif-frame-001.webp";
 
 function frameUrl(index: number) {
-  return "/Hero-Sequence/ezgif-frame-" + String(index + 1).padStart(3, "0") + ".webp";
+  return "/Hero-Sequence/lakefront-jaipur-v1/ezgif-frame-" + String(index + 1).padStart(3, "0") + ".webp";
 }
 
 export default function HeroScrollCanvas() {
@@ -403,7 +403,7 @@ export default function HeroScrollCanvas() {
                 <p
                   className="font-playfair font-black text-[clamp(2.65rem,11vw,3.8rem)] sm:text-7xl md:text-8xl lg:text-[10rem] xl:text-[12.5rem] tracking-tight uppercase leading-none select-none transition-all duration-500"
                   style={{
-                    backgroundImage: "url('/Hero-Sequence/ezgif-frame-180.webp')",
+                    backgroundImage: "url('/Hero-Sequence/lakefront-jaipur-v1/ezgif-frame-180.webp')",
                     backgroundSize: "115% 115%",
                     backgroundPosition: `center ${50 + (p - 0.7) * 60}%`,
                     WebkitBackgroundClip: "text",
