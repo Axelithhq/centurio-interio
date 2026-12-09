@@ -4,164 +4,71 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import NextImage from "next/image";
 
-const TOTAL_FRAMES = 180;
-const POSTER = "/Hero-Sequence/ezgif-frame-001.webp";
-
-function frameUrl(index: number) {
-  return "/Hero-Sequence/ezgif-frame-" + String(index + 1).padStart(3, "0") + ".webp";
-}
+const SCENE = "/Hero-Sequence/sandstone-courtyard-v1.webp";
 
 export default function HeroScrollCanvas() {
   const spacerRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const [scrollProgress, setScrollProgress] = useState(0);
   const isHolding = scrollProgress >= 0.98;
 
   useEffect(() => {
-    const spacer = spacerRef.current;
-    const canvas = canvasRef.current;
-    const context = canvas?.getContext("2d");
-    if (!spacer || !canvas || !context) return;
+    const section = spacerRef.current;
+    const stage = stageRef.current;
+    if (!section || !stage) return;
 
-    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let cleanupAnimation: (() => void) | undefined;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let request = 0;
+    let target = 0;
+    let progress = 0;
+    let previousTime = 0;
 
-    function startAnimation(section: HTMLDivElement, surface: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
-      const frames = new Map<number, HTMLImageElement>();
-      const pending = new Map<number, HTMLImageElement>();
-      const failed = new Set<number>();
-      let frameRequest = 0;
-      let progress = 0;
-      let painted = -1;
-      let previousProgress = -1;
-      let target = 0;
-      let disposed = false;
-      let lastTick = 0;
-      let direction = 1;
-
-      function schedule() {
-        if (!disposed && !frameRequest) frameRequest = requestAnimationFrame(update);
-      }
-
-      function load(index: number) {
-        if (frames.has(index) || pending.has(index) || failed.has(index)) return;
-        const image = new Image();
-        pending.set(index, image);
-        image.onload = () => {
-          pending.delete(index);
-          frames.set(index, image);
-          schedule();
-        };
-        image.onerror = () => {
-          pending.delete(index);
-          failed.add(index);
-          schedule();
-        };
-        image.src = frameUrl(index);
-      }
-
-      function paint(index: number, image: HTMLImageElement) {
-        const width = surface.clientWidth;
-        const height = surface.clientHeight;
-        if (!width || !height) return;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(5_000_000 / (width * height)));
-        const pixelWidth = Math.round(width * dpr);
-        const pixelHeight = Math.round(height * dpr);
-        if (surface.width !== pixelWidth || surface.height !== pixelHeight) {
-          surface.width = pixelWidth;
-          surface.height = pixelHeight;
-          painted = -1;
-        }
-        if (painted === index) return;
-        const scale = Math.max(pixelWidth / image.naturalWidth, pixelHeight / image.naturalHeight);
-        const drawWidth = image.naturalWidth * scale;
-        const drawHeight = image.naturalHeight * scale;
-        ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(image, (pixelWidth - drawWidth) / 2, (pixelHeight - drawHeight) / 2, drawWidth, drawHeight);
-        painted = index;
-      }
-
-      function update(now: number) {
-        frameRequest = 0;
-        const elapsed = Math.min(lastTick ? now - lastTick : 16.7, 48);
-        const blend = 1 - Math.exp(-elapsed / 62);
-        const delta = target - progress;
-        progress = Math.abs(delta) < 0.0008 ? target : progress + delta * blend;
-        lastTick = progress === target ? 0 : now;
-        const index = Math.round(progress * (TOTAL_FRAMES - 1));
-        const targetIndex = Math.round(target * (TOTAL_FRAMES - 1));
-        if (delta !== 0) direction = Math.sign(delta);
-        const candidates = [index, targetIndex];
-        for (let distance = 1; distance <= 10; distance++) {
-          candidates.push(index + distance * direction);
-          if (distance <= 4) candidates.push(index - distance * direction);
-        }
-        for (const candidate of candidates) {
-          if (pending.size >= 5) break;
-          if (candidate >= 0 && candidate < TOTAL_FRAMES) load(candidate);
-        }
-        let nearest = -1;
-        let nearestDistance = Number.POSITIVE_INFINITY;
-        for (const frame of frames.keys()) {
-          const distance = Math.abs(frame - index);
-          if (distance < nearestDistance) {
-            nearest = frame;
-            nearestDistance = distance;
-          }
-          if (frame !== painted && distance > 18 && Math.abs(frame - targetIndex) > 4) frames.delete(frame);
-        }
-        const image = frames.get(nearest);
-        if (image) paint(nearest, image);
-        if (progress !== previousProgress) {
-          previousProgress = progress;
-          setScrollProgress(progress);
-        }
-        if (progress !== target) schedule();
-      }
-
-      function measure() {
-        const bounds = section.getBoundingClientRect();
-        const distance = bounds.height - surface.clientHeight;
-        const nextTarget = distance > 0 ? Math.max(0, Math.min(1, -bounds.top / distance)) : 0;
-        if (nextTarget === target && (bounds.bottom <= 0 || bounds.top >= surface.clientHeight)) return;
-        target = nextTarget;
-        schedule();
-      }
-
-      window.addEventListener("scroll", measure, { passive: true });
-      const resize = new ResizeObserver(measure);
-      resize.observe(surface);
-      measure();
-
-      return () => {
-        disposed = true;
-        window.removeEventListener("scroll", measure);
-        resize.disconnect();
-        cancelAnimationFrame(frameRequest);
-        for (const image of pending.values()) {
-          image.onload = null;
-          image.onerror = null;
-          image.removeAttribute("src");
-        }
-      };
+    function tick(time: number) {
+      request = 0;
+      const elapsed = previousTime ? Math.min(time - previousTime, 48) : 16.7;
+      const difference = target - progress;
+      progress = Math.abs(difference) < 0.001
+        ? target
+        : progress + difference * (1 - Math.exp(-elapsed / 85));
+      previousTime = progress === target ? 0 : time;
+      setScrollProgress(progress);
+      if (progress !== target) request = requestAnimationFrame(tick);
     }
 
-    function syncPreference() {
-      cleanupAnimation?.();
-      cleanupAnimation = undefined;
-      if (!preference.matches && spacer && canvas && context) cleanupAnimation = startAnimation(spacer, canvas, context);
+    function measure() {
+      if (!section || !stage || reducedMotion.matches) return;
+      const bounds = section.getBoundingClientRect();
+      const travel = bounds.height - stage.clientHeight;
+      target = travel > 0 ? Math.max(0, Math.min(1, -bounds.top / travel)) : 0;
+      if (!request && progress !== target) request = requestAnimationFrame(tick);
     }
 
-    syncPreference();
-    preference.addEventListener("change", syncPreference);
+    function syncMotion() {
+      if (reducedMotion.matches) {
+        cancelAnimationFrame(request);
+        request = 0;
+        previousTime = 0;
+        progress = 0;
+        setScrollProgress(0);
+      } else {
+        measure();
+      }
+    }
+
+    const observer = new ResizeObserver(measure);
+    observer.observe(section);
+    observer.observe(stage);
+    window.addEventListener("scroll", measure, { passive: true });
+    reducedMotion.addEventListener("change", syncMotion);
+    syncMotion();
+
     return () => {
-      cleanupAnimation?.();
-      preference.removeEventListener("change", syncPreference);
+      window.removeEventListener("scroll", measure);
+      reducedMotion.removeEventListener("change", syncMotion);
+      observer.disconnect();
+      cancelAnimationFrame(request);
     };
   }, []);
-
-
-  /* ─── Compute overlay values ─── */
   const p = scrollProgress;
 
   /* Phase 1: Main Title ("Designing Spaces That Inspire") */
@@ -183,9 +90,6 @@ export default function HeroScrollCanvas() {
   const tagScale = p < 0.38 ? 0.85 : p < 0.48 ? 0.85 + ((p - 0.38) / 0.1) * 0.15 : 1;
   const tagRotateZ = p < 0.38 ? -3 : p < 0.48 ? -3 + ((p - 0.38) / 0.1) * 3 : 0;
 
-  /* Phase 3: Background Opening Cover (Matching last frame background color #0C0B0A) */
-  const coverBgOpacity = p < 0.58 ? 0 : p < 0.68 ? (p - 0.58) / 0.10 : 1;
-  const coverClipRadius = p < 0.58 ? 0 : Math.min(150, ((p - 0.58) / 0.10) * 150);
 
   /* Phase 3 Staggered Element Reveals (unveils sequentially on scroll) */
   // 1. Overline Badge ("LUXURY ARCHITECTURAL & INTERIORS")
@@ -219,9 +123,8 @@ export default function HeroScrollCanvas() {
 
   return (
     <div ref={spacerRef} className="cinematic-sequence">
-      <div className="cinematic-stage bg-charcoal">
-          <NextImage src={POSTER} fill priority sizes="100vw" className="object-cover" alt="" />
-          <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 w-full h-full cinematic-motion" />
+      <div ref={stageRef} className="cinematic-stage bg-charcoal">
+          <NextImage src={SCENE} fill priority sizes="100vw" className="object-cover object-center" alt="" />
           <div className="cinematic-static">
             <p>Centurio Designs · Jaipur</p>
             <h1>Designing Spaces That Inspire</h1>
@@ -233,16 +136,14 @@ export default function HeroScrollCanvas() {
             background: "radial-gradient(ellipse at center, rgba(0,0,0,0.32) 18%, rgba(0,0,0,0.15) 52%, rgba(0,0,0,0.72) 100%)"
           }} />
 
-          {/* ═══ Smooth Background Cover (Matching last frame color #0C0B0A, opening after Passion & Precision) ═══ */}
           <div
-            className="absolute inset-0 pointer-events-none z-20 transition-all ease-out"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-20"
             style={{
-              backgroundColor: "#0C0B0A",
-              opacity: coverBgOpacity,
-              clipPath: `circle(${coverClipRadius}% at 50% 50%)`,
+              opacity: Math.max(0, Math.min(0.52, (p - 0.57) * 3)),
+              background: "linear-gradient(180deg, rgba(12,11,10,0.28), rgba(12,11,10,0.95))",
             }}
           />
-
           {/* Gold Progress Bar */}
           <div className="absolute top-0 left-0 right-0 h-[3px] z-50 bg-white/5">
             <div className="h-full bg-gradient-to-r from-gold-dark via-gold to-gold-light origin-left" style={{ transform: `scaleX(${p})` }} />
@@ -392,7 +293,7 @@ export default function HeroScrollCanvas() {
                 <div className="w-12 h-[1px] bg-gradient-to-l from-transparent to-gold" />
               </div>
 
-              {/* 2. DYNAMIC STENCIL WORD "CENTURIO" WITH PARALLAX FRAME 180 REVEAL */}
+              {/* 2. DYNAMIC STENCIL WORD "CENTURIO" WITH COURTYARD TEXTURE */}
               <div
                 className="relative my-2 inline-block transition-all duration-300"
                 style={{
@@ -403,7 +304,7 @@ export default function HeroScrollCanvas() {
                 <p
                   className="font-playfair font-black text-[clamp(2.65rem,11vw,3.8rem)] sm:text-7xl md:text-8xl lg:text-[10rem] xl:text-[12.5rem] tracking-tight uppercase leading-none select-none transition-all duration-500"
                   style={{
-                    backgroundImage: "url('/Hero-Sequence/ezgif-frame-180.webp')",
+                    backgroundImage: "url(" + SCENE + ")",
                     backgroundSize: "115% 115%",
                     backgroundPosition: `center ${50 + (p - 0.7) * 60}%`,
                     WebkitBackgroundClip: "text",
@@ -516,6 +417,3 @@ export default function HeroScrollCanvas() {
     </div>
   );
 }
-
-
-
