@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import NextImage from "next/image";
 
 const TOTAL_FRAMES = 180;
-const POSTER = "/Hero-Sequence/lakefront-jaipur-v1/ezgif-frame-001.webp";
+const SEQUENCE_DIRECTORY = "/Hero-Sequence/outdoor-indoor-v1";
+const MOBILE_QUERY = "(max-width: 767px) and (orientation: portrait)";
 
-function frameUrl(index: number) {
-  return "/Hero-Sequence/lakefront-jaipur-v1/ezgif-frame-" + String(index + 1).padStart(3, "0") + ".webp";
+function frameUrl(index: number, mobile = false) {
+  const directory = SEQUENCE_DIRECTORY + (mobile ? "/mobile" : "/desktop");
+  return directory + "/ezgif-frame-" + String(index + 1).padStart(3, "0") + ".webp";
 }
 
 export default function HeroScrollCanvas() {
@@ -24,9 +25,13 @@ export default function HeroScrollCanvas() {
     if (!spacer || !canvas || !context) return;
 
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const mobileViewport = window.matchMedia(MOBILE_QUERY);
     let cleanupAnimation: (() => void) | undefined;
 
     function startAnimation(section: HTMLDivElement, surface: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
+      const mobile = mobileViewport.matches;
+      const lookAhead = mobile ? 5 : 10;
+      const requestLimit = mobile ? 3 : 5;
       const frames = new Map<number, HTMLImageElement>();
       const pending = new Map<number, HTMLImageElement>();
       const failed = new Set<number>();
@@ -57,7 +62,7 @@ export default function HeroScrollCanvas() {
           failed.add(index);
           schedule();
         };
-        image.src = frameUrl(index);
+        image.src = frameUrl(index, mobile);
       }
 
       function paint(index: number, image: HTMLImageElement) {
@@ -92,12 +97,12 @@ export default function HeroScrollCanvas() {
         const targetIndex = Math.round(target * (TOTAL_FRAMES - 1));
         if (delta !== 0) direction = Math.sign(delta);
         const candidates = [index, targetIndex];
-        for (let distance = 1; distance <= 10; distance++) {
+        for (let distance = 1; distance <= lookAhead; distance++) {
           candidates.push(index + distance * direction);
           if (distance <= 4) candidates.push(index - distance * direction);
         }
         for (const candidate of candidates) {
-          if (pending.size >= 5) break;
+          if (pending.size >= requestLimit) break;
           if (candidate >= 0 && candidate < TOTAL_FRAMES) load(candidate);
         }
         let nearest = -1;
@@ -108,7 +113,7 @@ export default function HeroScrollCanvas() {
             nearest = frame;
             nearestDistance = distance;
           }
-          if (frame !== painted && distance > 18 && Math.abs(frame - targetIndex) > 4) frames.delete(frame);
+          if (frame !== painted && distance > lookAhead + 6 && Math.abs(frame - targetIndex) > 4) frames.delete(frame);
         }
         const image = frames.get(nearest);
         if (image) paint(nearest, image);
@@ -154,9 +159,11 @@ export default function HeroScrollCanvas() {
 
     syncPreference();
     preference.addEventListener("change", syncPreference);
+    mobileViewport.addEventListener("change", syncPreference);
     return () => {
       cleanupAnimation?.();
       preference.removeEventListener("change", syncPreference);
+      mobileViewport.removeEventListener("change", syncPreference);
     };
   }, []);
 
@@ -220,7 +227,11 @@ export default function HeroScrollCanvas() {
   return (
     <div ref={spacerRef} className="cinematic-sequence">
       <div className="cinematic-stage bg-charcoal">
-          <NextImage src={POSTER} fill priority sizes="100vw" className="object-cover" alt="" />
+          <picture>
+            <source media={MOBILE_QUERY} srcSet={frameUrl(0, true)} />
+            {/* eslint-disable-next-line @next/next/no-img-element -- the poster is already encoded per viewport */}
+            <img src={frameUrl(0)} fetchPriority="high" className="absolute inset-0 h-full w-full object-cover" alt="" />
+          </picture>
           <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 w-full h-full cinematic-motion" />
           <div className="cinematic-static">
             <p>Centurio Designs · Jaipur</p>
@@ -403,7 +414,7 @@ export default function HeroScrollCanvas() {
                 <p
                   className="font-playfair font-black text-[clamp(2.65rem,11vw,3.8rem)] sm:text-7xl md:text-8xl lg:text-[10rem] xl:text-[12.5rem] tracking-tight uppercase leading-none select-none transition-all duration-500"
                   style={{
-                    backgroundImage: "url('/Hero-Sequence/lakefront-jaipur-v1/ezgif-frame-180.webp')",
+                    backgroundImage: "url(" + frameUrl(TOTAL_FRAMES - 1) + ")",
                     backgroundSize: "115% 115%",
                     backgroundPosition: `center ${50 + (p - 0.7) * 60}%`,
                     WebkitBackgroundClip: "text",
