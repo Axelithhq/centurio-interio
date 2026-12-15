@@ -4,12 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 
 const TOTAL_FRAMES = 180;
-const SEQUENCE_DIRECTORY = "/Hero-Sequence/outdoor-indoor-v1";
+const SEQUENCE_DIRECTORY = "/Hero-Sequence/lakefront-walkthrough-hd-v1";
 const MOBILE_QUERY = "(max-width: 767px) and (orientation: portrait)";
 
 function frameUrl(index: number, mobile = false) {
   const directory = SEQUENCE_DIRECTORY + (mobile ? "/mobile" : "/desktop");
-  return directory + "/ezgif-frame-" + String(index + 1).padStart(3, "0") + ".webp";
+  return directory + "/frame-" + String(index + 1).padStart(3, "0") + ".avif";
 }
 
 export default function HeroScrollCanvas() {
@@ -30,12 +30,14 @@ export default function HeroScrollCanvas() {
 
     function startAnimation(section: HTMLDivElement, surface: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
       const mobile = mobileViewport.matches;
-      const lookAhead = mobile ? 5 : 10;
+      const lookAhead = mobile ? 7 : 12;
       const requestLimit = mobile ? 3 : 5;
       const frames = new Map<number, HTMLImageElement>();
       const pending = new Map<number, HTMLImageElement>();
       const failed = new Set<number>();
       let frameRequest = 0;
+      let scrollChanged = true;
+      let isVisible = true;
       let progress = 0;
       let painted = -1;
       let previousProgress = -1;
@@ -48,11 +50,15 @@ export default function HeroScrollCanvas() {
         if (!disposed && !frameRequest) frameRequest = requestAnimationFrame(update);
       }
 
-      function load(index: number) {
+      function load(index: number, urgent: boolean) {
         if (frames.has(index) || pending.has(index) || failed.has(index)) return;
         const image = new Image();
+        image.decoding = "async";
+        image.fetchPriority = urgent ? "high" : "auto";
         pending.set(index, image);
-        image.onload = () => {
+        image.onload = async () => {
+          await image.decode().catch(() => undefined);
+          if (disposed) return;
           pending.delete(index);
           frames.set(index, image);
           schedule();
@@ -69,7 +75,7 @@ export default function HeroScrollCanvas() {
         const width = surface.clientWidth;
         const height = surface.clientHeight;
         if (!width || !height) return;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(5_000_000 / (width * height)));
+        const dpr = Math.min(window.devicePixelRatio || 1, mobile ? 1.75 : 2, Math.sqrt(5_000_000 / (width * height)));
         const pixelWidth = Math.round(width * dpr);
         const pixelHeight = Math.round(height * dpr);
         if (surface.width !== pixelWidth || surface.height !== pixelHeight) {
@@ -88,6 +94,17 @@ export default function HeroScrollCanvas() {
 
       function update(now: number) {
         frameRequest = 0;
+        if (scrollChanged) {
+          scrollChanged = false;
+          const bounds = section.getBoundingClientRect();
+          isVisible = bounds.bottom > 0 && bounds.top < window.innerHeight;
+          const distance = bounds.height - surface.clientHeight;
+          target = distance > 0 ? Math.max(0, Math.min(1, -bounds.top / distance)) : 0;
+        }
+        if (!isVisible) {
+          lastTick = 0;
+          return;
+        }
         const elapsed = Math.min(lastTick ? now - lastTick : 16.7, 48);
         const blend = 1 - Math.exp(-elapsed / 62);
         const delta = target - progress;
@@ -96,20 +113,21 @@ export default function HeroScrollCanvas() {
         const index = Math.round(progress * (TOTAL_FRAMES - 1));
         const targetIndex = Math.round(target * (TOTAL_FRAMES - 1));
         if (delta !== 0) direction = Math.sign(delta);
-        const candidates = [index, targetIndex];
-        for (let distance = 1; distance <= lookAhead; distance++) {
-          candidates.push(index + distance * direction);
+        const candidates = [index, index + direction, targetIndex];
+        const preloadDistance = index === 0 && targetIndex === 0 ? 3 : lookAhead;
+        for (let distance = 1; distance <= preloadDistance; distance++) {
+          if (distance > 1) candidates.push(index + distance * direction);
           if (distance <= 4) candidates.push(index - distance * direction);
         }
         for (const candidate of candidates) {
           if (pending.size >= requestLimit) break;
-          if (candidate >= 0 && candidate < TOTAL_FRAMES) load(candidate);
+          if (candidate >= 0 && candidate < TOTAL_FRAMES) load(candidate, candidate === index || candidate === targetIndex);
         }
         let nearest = -1;
         let nearestDistance = Number.POSITIVE_INFINITY;
         for (const frame of frames.keys()) {
           const distance = Math.abs(frame - index);
-          if (distance < nearestDistance) {
+          if (distance < nearestDistance || (distance === nearestDistance && frame === painted)) {
             nearest = frame;
             nearestDistance = distance;
           }
@@ -125,11 +143,7 @@ export default function HeroScrollCanvas() {
       }
 
       function measure() {
-        const bounds = section.getBoundingClientRect();
-        const distance = bounds.height - surface.clientHeight;
-        const nextTarget = distance > 0 ? Math.max(0, Math.min(1, -bounds.top / distance)) : 0;
-        if (nextTarget === target && (bounds.bottom <= 0 || bounds.top >= surface.clientHeight)) return;
-        target = nextTarget;
+        scrollChanged = true;
         schedule();
       }
 
